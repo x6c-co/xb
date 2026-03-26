@@ -1,6 +1,6 @@
 module git.x6c.co/x6c/xb
 
-go 1.22.1
+go 1.26
 
 require (
 	github.com/czerwonk/bird_socket v0.0.0-20230831050638-df62ae583e1d // indirect
