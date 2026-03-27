@@ -9,6 +9,11 @@ builds:
       - CGO_ENABLED=0
     main: ./cmd/xb
     binary: xb
+    ldflags:
+      - -s -w
+      - -X main.version={{.Version}}
+      - -X main.commit={{.Commit}}
+      - -X main.date={{.Date}}
     goos:
       - freebsd
       - linux
