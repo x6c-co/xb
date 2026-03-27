@@ -11,14 +11,9 @@ import (
 )
 
 var (
-	socketPath  = "/var/run/bird/bird.ctl"
-	debug       = false
-	header      = []string{"Session", "State", "Since", "Neighbor", "AS", "Import", "Export"}
-	borders     = tablewriter.Border{Left: true, Top: false, Right: true, Bottom: false}
-	version     = "alpha"
-	commit      = ""
-	date        = ""
-	showVersion = false
+	version = "alpha"
+	commit  = ""
+	date    = ""
 )
 
 const (
@@ -29,17 +24,18 @@ const (
 	neighborAddressKey  = "Neighbor address:"
 	importUpdatesKey    = "Import updates:"
 	exportUpdatesKey    = "Export updates:"
-	newline             = "\n"
-	emptyString         = ""
 	bgp                 = "BGP"
 	birdSocketKey       = "BIRD_SOCKET"
 )
 
 func main() {
-	if os.Getenv(birdSocketKey) != emptyString {
-		socketPath = os.Getenv(birdSocketKey)
+	socketPath := "/var/run/bird/bird.ctl"
+	if v := os.Getenv(birdSocketKey); v != "" {
+		socketPath = v
 	}
 
+	var debug bool
+	var showVersion bool
 	flag.StringVar(&socketPath, "socket", socketPath, "path to socket")
 	flag.BoolVar(&debug, "debug", debug, "output more data")
 	flag.BoolVar(&showVersion, "version", showVersion, "shows the version")
@@ -47,6 +43,7 @@ func main() {
 
 	if showVersion {
 		fmt.Printf("%s (%s) [%s]\n", version, commit, date)
+		os.Exit(0)
 	}
 
 	// Note: bird_socket has no timeout option; if BIRD is unresponsive this will hang.
@@ -54,14 +51,14 @@ func main() {
 
 	_, err := socket.Connect()
 	if err != nil {
-		fmt.Println("failed to connect to bird socket")
-		return
+		fmt.Fprintln(os.Stderr, "failed to connect to bird socket")
+		os.Exit(1)
 	}
 
 	reply, err := socket.Query(showProtocolsAllCMD)
 	if err != nil {
-		fmt.Println("failed to query BIRD")
-		return
+		fmt.Fprintln(os.Stderr, "failed to query BIRD")
+		os.Exit(1)
 	}
 
 	protocols := string(reply)
@@ -70,28 +67,28 @@ func main() {
 		fmt.Println(protocols)
 	}
 
-	lines := strings.Split(protocols, newline)
+	lines := strings.Split(protocols, "\n")
 
-	isOpen := false
 	isBGP := false
+
+	header := []string{"Session", "State", "Since", "Neighbor", "AS", "Import", "Export"}
+	borders := tablewriter.Border{Left: true, Top: false, Right: true, Bottom: false}
 
 	table := tablewriter.NewWriter(os.Stdout)
 	table.SetBorders(borders)
 	table.SetHeader(header)
 
-	session := emptyString
-	state := emptyString
-	neighbor := emptyString
-	as := emptyString
-	im := emptyString
-	ex := emptyString
-	since := emptyString
+	session := ""
+	state := ""
+	neighbor := ""
+	as := ""
+	im := ""
+	ex := ""
+	since := ""
 
 	for _, line := range lines {
 		if strings.HasPrefix(line, newEntryKey) {
-			isOpen = true
-
-			line = strings.ReplaceAll(line, newEntryKey, emptyString)
+			line = strings.ReplaceAll(line, newEntryKey, "")
 			fields := strings.Fields(line)
 			if len(fields) < 2 || fields[1] != bgp {
 				continue
@@ -103,41 +100,40 @@ func main() {
 			since = getElementAtIndex(fields, 4) + " " + getElementAtIndex(fields, 5)
 		}
 
-		if strings.Contains(line, neighborASKey) && isBGP && isOpen {
+		if strings.Contains(line, neighborASKey) && isBGP {
 			neighborASFields := strings.Fields(line)
 			as = getElementAtIndex(neighborASFields, 2)
 		}
 
-		if strings.Contains(line, neighborAddressKey) && isBGP && isOpen {
+		if strings.Contains(line, neighborAddressKey) && isBGP {
 			neighborAddressFields := strings.Fields(line)
 			neighbor = getElementAtIndex(neighborAddressFields, 2)
 		}
 
-		if strings.Contains(line, importUpdatesKey) && isBGP && isOpen {
+		if strings.Contains(line, importUpdatesKey) && isBGP {
 			importUpdateFields := strings.Fields(line)
 			im = getElementAtIndex(importUpdateFields, 6)
 		}
 
-		if strings.Contains(line, exportUpdatesKey) && isBGP && isOpen {
+		if strings.Contains(line, exportUpdatesKey) && isBGP {
 			exportUpdateFields := strings.Fields(line)
 			ex = getElementAtIndex(exportUpdateFields, 6)
 		}
 
 		if len(line) <= 1 {
-			isOpen = false
 			isBGP = false
 
-			if session != emptyString {
+			if session != "" {
 				table.Append([]string{session, state, since, neighbor, as, im, ex})
 			}
 
-			session = emptyString
-			state = emptyString
-			neighbor = emptyString
-			as = emptyString
-			im = emptyString
-			ex = emptyString
-			since = emptyString
+			session = ""
+			state = ""
+			neighbor = ""
+			as = ""
+			im = ""
+			ex = ""
+			since = ""
 		}
 	}
 
