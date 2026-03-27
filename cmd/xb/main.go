@@ -49,17 +49,18 @@ func main() {
 		fmt.Printf("%s (%s) [%s]\n", version, commit, date)
 	}
 
+	// Note: bird_socket has no timeout option; if BIRD is unresponsive this will hang.
 	socket := birdsocket.NewSocket(socketPath, birdsocket.WithBufferSize(bufferSize))
 
 	_, err := socket.Connect()
 	if err != nil {
-		fmt.Printf("failed to connect to socket '%s'\n", socketPath)
+		fmt.Println("failed to connect to bird socket")
 		return
 	}
 
 	reply, err := socket.Query(showProtocolsAllCMD)
 	if err != nil {
-		fmt.Printf("failed to query BIRD on socket '%s'\n", socketPath)
+		fmt.Println("failed to query BIRD")
 		return
 	}
 
@@ -92,7 +93,7 @@ func main() {
 
 			line = strings.ReplaceAll(line, newEntryKey, emptyString)
 			fields := strings.Fields(line)
-			if fields[1] != bgp {
+			if len(fields) < 2 || fields[1] != bgp {
 				continue
 			}
 			isBGP = true
