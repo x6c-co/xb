@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	birdsocket "github.com/czerwonk/bird_socket"
 	"github.com/olekukonko/tablewriter"
+	"github.com/olekukonko/tablewriter/renderer"
+	"github.com/olekukonko/tablewriter/tw"
 )
 
 var (
@@ -18,6 +21,7 @@ var (
 
 const (
 	bufferSize          = 10_000
+	socketTimeout       = 30 * time.Second
 	showProtocolsAllCMD = "show protocols all"
 	newEntryKey         = "1002-"
 	neighborASKey       = "Neighbor AS:"
@@ -46,14 +50,19 @@ func main() {
 		os.Exit(0)
 	}
 
-	// Note: bird_socket has no timeout option; if BIRD is unresponsive this will hang.
-	socket := birdsocket.NewSocket(socketPath, birdsocket.WithBufferSize(bufferSize))
+	// socketTimeout bounds the connect and the query separately, so an
+	// unresponsive BIRD cannot hang xb indefinitely.
+	socket := birdsocket.NewSocket(socketPath,
+		birdsocket.WithBufferSize(bufferSize),
+		birdsocket.WithTimeout(socketTimeout),
+	)
 
 	_, err := socket.Connect()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "failed to connect to bird socket")
 		os.Exit(1)
 	}
+	defer socket.Close()
 
 	reply, err := socket.Query(showProtocolsAllCMD)
 	if err != nil {
@@ -71,12 +80,18 @@ func main() {
 
 	isBGP := false
 
-	header := []string{"Session", "State", "Since", "Neighbor", "AS", "Import", "Export"}
-	borders := tablewriter.Border{Left: true, Top: false, Right: true, Bottom: false}
-
-	table := tablewriter.NewWriter(os.Stdout)
-	table.SetBorders(borders)
-	table.SetHeader(header)
+	table := tablewriter.NewTable(os.Stdout,
+		tablewriter.WithRenderer(renderer.NewBlueprint(tw.Rendition{
+			Symbols: tw.NewSymbols(tw.StyleASCII),
+			Borders: tw.Border{Left: tw.On, Top: tw.Off, Right: tw.On, Bottom: tw.Off},
+		})),
+		// Right-align the numeric columns (AS, Import, Export).
+		tablewriter.WithRowAlignmentConfig(tw.CellAlignment{PerColumn: []tw.Align{
+			tw.AlignLeft, tw.AlignLeft, tw.AlignLeft, tw.AlignLeft,
+			tw.AlignRight, tw.AlignRight, tw.AlignRight,
+		}}),
+	)
+	table.Header("Session", "State", "Since", "Neighbor", "AS", "Import", "Export")
 
 	session := ""
 	state := ""
@@ -124,7 +139,10 @@ func main() {
 			isBGP = false
 
 			if session != "" {
-				table.Append([]string{session, state, since, neighbor, as, im, ex})
+				if err := table.Append(session, state, since, neighbor, as, im, ex); err != nil {
+					fmt.Fprintln(os.Stderr, "failed to add table row:", err)
+					os.Exit(1)
+				}
 			}
 
 			session = ""
@@ -137,7 +155,10 @@ func main() {
 		}
 	}
 
-	table.Render()
+	if err := table.Render(); err != nil {
+		fmt.Fprintln(os.Stderr, "failed to render table:", err)
+		os.Exit(1)
+	}
 }
 
 func getElementAtIndex(slice []string, index int) string {
