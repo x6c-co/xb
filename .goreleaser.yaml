@@ -33,5 +33,10 @@ archives:
       {{- else }}{{ .Arch }}{{ end }}
       {{- if .Arm }}v{{ .Arm }}{{ end }}
 
+# Generate an SPDX JSON SBOM for each archive with syft, published with
+# the release as <archive>.sbom.json.
+sboms:
+  - artifacts: archive
+
 changelog:
   sort: asc
